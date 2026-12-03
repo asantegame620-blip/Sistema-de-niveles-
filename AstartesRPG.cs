@@ -14,6 +14,8 @@ namespace AstartesRPG
         public string Nombre { get; set; }
         public string Grupo { get; set; }
         public int Costo { get; set; }
+        public List<int> ItemsRecompensa { get; set; } = new List<int>();
+        public List<string> ComandosAlAscender { get; set; } = new List<string>();
     }
 
     public class ConfigAstartes
@@ -22,14 +24,46 @@ namespace AstartesRPG
         public int PuntosPorJefe { get; set; } = 500;
         public List<RangoInfo> Rangos { get; set; } = new List<RangoInfo>
         {
-            new RangoInfo { Nombre = "Neófito", Grupo = "neofito", Costo = 0 },
-            new RangoInfo { Nombre = "Hermano de Batalla", Grupo = "hermano_batalla", Costo = 1000 },
-            new RangoInfo { Nombre = "Sargento", Grupo = "sargento", Costo = 5000 },
-            new RangoInfo { Nombre = "Sargento Veterano", Grupo = "sargento_veterano", Costo = 15000 },
-            new RangoInfo { Nombre = "Teniente", Grupo = "teniente", Costo = 40000 },
-            new RangoInfo { Nombre = "Capitán", Grupo = "capitan", Costo = 100000 },
-            new RangoInfo { Nombre = "Guardia de Honor", Grupo = "guardia_honor", Costo = 250000 },
-            new RangoInfo { Nombre = "Señor del Capítulo", Grupo = "senor_capitulo", Costo = 500000 }
+            new RangoInfo { 
+                Nombre = "Neófito", Grupo = "neofito", Costo = 0,
+                ItemsRecompensa = new List<int>(),
+                ComandosAlAscender = new List<string>()
+            },
+            new RangoInfo { 
+                Nombre = "Hermano de Batalla", Grupo = "hermano_batalla", Costo = 20000,
+                ItemsRecompensa = new List<int> { 29, 109 }, // Ej: Cristal de Vida y Estrella de Maná
+                ComandosAlAscender = new List<string>()
+            },
+            new RangoInfo { 
+                Nombre = "Sargento", Grupo = "sargento", Costo = 100000,
+                ItemsRecompensa = new List<int>(),
+                ComandosAlAscender = new List<string>()
+            },
+            new RangoInfo { 
+                Nombre = "Sargento Veterano", Grupo = "sargento_veterano", Costo = 250000,
+                ItemsRecompensa = new List<int>(),
+                ComandosAlAscender = new List<string>()
+            },
+            new RangoInfo { 
+                Nombre = "Teniente", Grupo = "teniente", Costo = 500000,
+                ItemsRecompensa = new List<int>(),
+                ComandosAlAscender = new List<string>()
+            },
+            new RangoInfo { 
+                Nombre = "Capitán", Grupo = "capitan", Costo = 1000000,
+                ItemsRecompensa = new List<int>(),
+                ComandosAlAscender = new List<string>()
+            },
+            new RangoInfo { 
+                Nombre = "Guardia de Honor", Grupo = "guardia_honor", Costo = 2500000,
+                ItemsRecompensa = new List<int>(),
+                ComandosAlAscender = new List<string>()
+            },
+            new RangoInfo { 
+                Nombre = "Señor del Capítulo", Grupo = "senor_capitulo", Costo = 5000000,
+                ItemsRecompensa = new List<int> { 4956 }, // Ej: Zenith
+                ComandosAlAscender = new List<string>()
+            }
         };
     }
 
@@ -38,8 +72,8 @@ namespace AstartesRPG
     {
         public override string Name => "AstartesRPG";
         public override string Author => "Servidor";
-        public override string Description => "Sistema de 8 rangos Adeptus Astartes configurable";
-        public override Version Version => new Version(1, 1, 0);
+        public override string Description => "Sistema de 8 rangos Adeptus Astartes con recompensas";
+        public override Version Version => new Version(1, 2, 0);
 
         private Dictionary<string, int> PuntosJugador = new Dictionary<string, int>();
         private ConfigAstartes Config = new ConfigAstartes();
@@ -57,6 +91,7 @@ namespace AstartesRPG
             GeneralHooks.ReloadEvent += AlRecargar;
             Commands.ChatCommands.Add(new Command("astartes.usar", CmdRango, "rango", "nivel"));
             Commands.ChatCommands.Add(new Command("astartes.usar", CmdAscender, "ascender", "rankup"));
+            Commands.ChatCommands.Add(new Command("astartes.admin", CmdDarPuntos, "darpuntos"));
         }
 
         protected override void Dispose(bool disposing)
@@ -73,7 +108,7 @@ namespace AstartesRPG
         private void AlRecargar(ReloadEventArgs e)
         {
             CargarConfig();
-            e.Player.SendSuccessMessage("[Astartes] Configuración recargada correctamente.");
+            e.Player.SendSuccessMessage("[Astartes] Configuración y recompensas recargadas.");
         }
 
         private void AlMatarEnemigo(NpcKilledEventArgs args)
@@ -134,8 +169,10 @@ namespace AstartesRPG
 
             if (indiceActual == -1 && Config.Rangos.Count > 0)
             {
-                TShock.UserAccounts.SetUserGroup(args.Player.Account, Config.Rangos[0].Grupo);
-                args.Player.SendSuccessMessage($"¡Has sido reclutado como {Config.Rangos[0].Nombre}!");
+                var inicial = Config.Rangos[0];
+                TShock.UserAccounts.SetUserGroup(args.Player.Account, inicial.Grupo);
+                EntregarRecompensas(args.Player, inicial);
+                args.Player.SendSuccessMessage($"¡Has sido reclutado como {inicial.Nombre}!");
                 return;
             }
 
@@ -154,9 +191,51 @@ namespace AstartesRPG
 
             PuntosJugador[cuenta] -= siguiente.Costo;
             TShock.UserAccounts.SetUserGroup(args.Player.Account, siguiente.Grupo);
+            EntregarRecompensas(args.Player, siguiente);
             GuardarDatos();
 
             TSPlayer.All.SendSuccessMessage($"¡Por el Emperador! {args.Player.Name} ha ascendido a {siguiente.Nombre}.");
+        }
+
+        private void CmdDarPuntos(CommandArgs args)
+        {
+            if (args.Parameters.Count < 2 || !int.TryParse(args.Parameters[1], out int cantidad))
+            {
+                args.Player.SendErrorMessage("Uso: /darpuntos <nombreCuenta> <cantidad>");
+                return;
+            }
+
+            string cuenta = args.Parameters[0];
+            if (!PuntosJugador.ContainsKey(cuenta))
+                PuntosJugador[cuenta] = 0;
+
+            PuntosJugador[cuenta] += cantidad;
+            GuardarDatos();
+            args.Player.SendSuccessMessage($"[Astartes] Se agregaron {cantidad} puntos a {cuenta}. Total: {PuntosJugador[cuenta]}");
+        }
+
+        private void EntregarRecompensas(TSPlayer jugador, RangoInfo rango)
+        {
+            if (rango.ItemsRecompensa != null)
+            {
+                foreach (int itemId in rango.ItemsRecompensa)
+                {
+                    Item item = TShock.Utils.GetItemById(itemId);
+                    if (item != null)
+                    {
+                        jugador.GiveItem(item.type, 1);
+                    }
+                }
+            }
+
+            if (rango.ComandosAlAscender != null)
+            {
+                foreach (string cmd in rango.ComandosAlAscender)
+                {
+                    string comandoFinal = cmd.Replace("{jugador}", $"\"{jugador.Name}\"");
+                    Commands.HandleCommand(TSPlayer.Server, comandoFinal);
+                }
+            }
         }
 
         private void CargarConfig()
@@ -171,20 +250,18 @@ namespace AstartesRPG
             string json = File.ReadAllText(RutaConfig);
             Config = JsonSerializer.Deserialize<ConfigAstartes>(json) ?? new ConfigAstartes();
         }
-
         private void CargarDatos()
-        {
-            if (File.Exists(RutaGuardado))
-            {
-                string json = File.ReadAllText(RutaGuardado);
-                PuntosJugador = JsonSerializer.Deserialize<Dictionary<string, int>>(json) ?? new Dictionary<string, int>();
-            }
-        }
-
-        private void GuardarDatos()
-        {
-            string json = JsonSerializer.Serialize(PuntosJugador, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(RutaGuardado, json);
-        }
-    }
+{
+if (File.Exists(RutaGuardado))
+{
+string json = File.ReadAllText(RutaGuardado);
+PuntosJugador = JsonSerializer.Deserialize<Dictionary<string, int>>(json) ?? new Dictionary<string, int>();
+}
+}
+private void GuardarDatos()
+{
+string json = JsonSerializer.Serialize(PuntosJugador, new JsonSerializerOptions { WriteIndented = true });
+File.WriteAllText(RutaGuardado, json);
+}
+}
 }
