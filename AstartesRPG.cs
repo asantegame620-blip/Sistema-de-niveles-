@@ -5,38 +5,56 @@ using System.Text.Json;
 using Terraria;
 using TerrariaApi.Server;
 using TShockAPI;
+using TShockAPI.Hooks;
 
 namespace AstartesRPG
 {
+    public class RangoInfo
+    {
+        public string Nombre { get; set; }
+        public string Grupo { get; set; }
+        public int Costo { get; set; }
+    }
+
+    public class ConfigAstartes
+    {
+        public int PuntosPorEnemigo { get; set; } = 15;
+        public int PuntosPorJefe { get; set; } = 500;
+        public List<RangoInfo> Rangos { get; set; } = new List<RangoInfo>
+        {
+            new RangoInfo { Nombre = "Neófito", Grupo = "neofito", Costo = 0 },
+            new RangoInfo { Nombre = "Hermano de Batalla", Grupo = "hermano_batalla", Costo = 1000 },
+            new RangoInfo { Nombre = "Sargento", Grupo = "sargento", Costo = 5000 },
+            new RangoInfo { Nombre = "Sargento Veterano", Grupo = "sargento_veterano", Costo = 15000 },
+            new RangoInfo { Nombre = "Teniente", Grupo = "teniente", Costo = 40000 },
+            new RangoInfo { Nombre = "Capitán", Grupo = "capitan", Costo = 100000 },
+            new RangoInfo { Nombre = "Guardia de Honor", Grupo = "guardia_honor", Costo = 250000 },
+            new RangoInfo { Nombre = "Señor del Capítulo", Grupo = "senor_capitulo", Costo = 500000 }
+        };
+    }
+
     [ApiVersion(2, 1)]
     public class AstartesPlugin : TerrariaPlugin
     {
         public override string Name => "AstartesRPG";
         public override string Author => "Servidor";
-        public override string Description => "Sistema de 8 rangos Adeptus Astartes en español";
-        public override Version Version => new Version(1, 0, 0);
+        public override string Description => "Sistema de 8 rangos Adeptus Astartes configurable";
+        public override Version Version => new Version(1, 1, 0);
 
         private Dictionary<string, int> PuntosJugador = new Dictionary<string, int>();
-        private string RutaGuardado => Path.Combine(TShock.SavePath, "AstartesPuntos.json");
+        private ConfigAstartes Config = new ConfigAstartes();
 
-        private readonly (string Nombre, string Grupo, int Costo)[] Rangos = new[]
-        {
-            ("Neófito", "neofito", 0),
-            ("Hermano de Batalla", "hermano_batalla", 1000),
-            ("Sargento", "sargento", 5000),
-            ("Sargento Veterano", "sargento_veterano", 15000),
-            ("Teniente", "teniente", 40000),
-            ("Capitán", "capitan", 100000),
-            ("Guardia de Honor", "guardia_honor", 250000),
-            ("Señor del Capítulo", "senor_capitulo", 500000)
-        };
+        private string RutaGuardado => Path.Combine(TShock.SavePath, "AstartesPuntos.json");
+        private string RutaConfig => Path.Combine(TShock.SavePath, "AstartesConfig.json");
 
         public AstartesPlugin(Main game) : base(game) { }
 
         public override void Initialize()
         {
+            CargarConfig();
             CargarDatos();
             ServerApi.Hooks.NpcKilled.Register(this, AlMatarEnemigo);
+            GeneralHooks.ReloadEvent += AlRecargar;
             Commands.ChatCommands.Add(new Command("astartes.usar", CmdRango, "rango", "nivel"));
             Commands.ChatCommands.Add(new Command("astartes.usar", CmdAscender, "ascender", "rankup"));
         }
@@ -46,9 +64,16 @@ namespace AstartesRPG
             if (disposing)
             {
                 ServerApi.Hooks.NpcKilled.Deregister(this, AlMatarEnemigo);
+                GeneralHooks.ReloadEvent -= AlRecargar;
                 GuardarDatos();
             }
             base.Dispose(disposing);
+        }
+
+        private void AlRecargar(ReloadEventArgs e)
+        {
+            CargarConfig();
+            e.Player.SendSuccessMessage("[Astartes] Configuración recargada correctamente.");
         }
 
         private void AlMatarEnemigo(NpcKilledEventArgs args)
@@ -61,7 +86,7 @@ namespace AstartesRPG
             TSPlayer jugador = TShock.Players[idJugador];
             if (jugador == null || !jugador.IsLoggedIn) return;
 
-            int ganancia = args.npc.boss ? 500 : 15;
+            int ganancia = args.npc.boss ? Config.PuntosPorJefe : Config.PuntosPorEnemigo;
             string cuenta = jugador.Account.Name;
 
             if (!PuntosJugador.ContainsKey(cuenta))
@@ -105,30 +130,22 @@ namespace AstartesRPG
             int puntos = PuntosJugador.ContainsKey(cuenta) ? PuntosJugador[cuenta] : 0;
             string grupoActual = args.Player.Group.Name;
 
-            int indiceActual = -1;
-            for (int i = 0; i < Rangos.Length; i++)
-            {
-                if (Rangos[i].Grupo.Equals(grupoActual, StringComparison.OrdinalIgnoreCase))
-                {
-                    indiceActual = i;
-                    break;
-                }
-            }
+            int indiceActual = Config.Rangos.FindIndex(r => r.Grupo.Equals(grupoActual, StringComparison.OrdinalIgnoreCase));
 
-            if (indiceActual == -1)
+            if (indiceActual == -1 && Config.Rangos.Count > 0)
             {
-                TShock.UserAccounts.SetUserGroup(args.Player.Account, Rangos[0].Grupo);
-                args.Player.SendSuccessMessage($"¡Has sido reclutado como {Rangos[0].Nombre}!");
+                TShock.UserAccounts.SetUserGroup(args.Player.Account, Config.Rangos[0].Grupo);
+                args.Player.SendSuccessMessage($"¡Has sido reclutado como {Config.Rangos[0].Nombre}!");
                 return;
             }
 
-            if (indiceActual >= Rangos.Length - 1)
+            if (indiceActual >= Config.Rangos.Count - 1)
             {
-                args.Player.SendWarningMessage("Ya alcanzaste el rango máximo: Señor del Capítulo.");
+                args.Player.SendWarningMessage($"Ya alcanzaste el rango máximo: {Config.Rangos[indiceActual].Nombre}.");
                 return;
             }
 
-            var siguiente = Rangos[indiceActual + 1];
+            var siguiente = Config.Rangos[indiceActual + 1];
             if (puntos < siguiente.Costo)
             {
                 args.Player.SendErrorMessage($"Necesitas {siguiente.Costo} puntos para ascender a {siguiente.Nombre}. Tienes: {puntos}.");
@@ -140,6 +157,19 @@ namespace AstartesRPG
             GuardarDatos();
 
             TSPlayer.All.SendSuccessMessage($"¡Por el Emperador! {args.Player.Name} ha ascendido a {siguiente.Nombre}.");
+        }
+
+        private void CargarConfig()
+        {
+            if (!File.Exists(RutaConfig))
+            {
+                string jsonNuevo = JsonSerializer.Serialize(Config, new JsonSerializerOptions { WriteIndented = true });
+                File.WriteAllText(RutaConfig, jsonNuevo);
+                return;
+            }
+
+            string json = File.ReadAllText(RutaConfig);
+            Config = JsonSerializer.Deserialize<ConfigAstartes>(json) ?? new ConfigAstartes();
         }
 
         private void CargarDatos()
