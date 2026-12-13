@@ -14,7 +14,7 @@ namespace AstartesRPG
         public string Nombre { get; set; }
         public string Grupo { get; set; }
         public int Costo { get; set; }
-        public List<int> ItemsRecompensa { get; set; } = new List<int>();
+        public List<string> ItemsRecompensa { get; set; } = new List<string>();
         public List<string> ComandosAlAscender { get; set; } = new List<string>();
     }
 
@@ -26,42 +26,42 @@ namespace AstartesRPG
         {
             new RangoInfo { 
                 Nombre = "Neófito", Grupo = "neofito", Costo = 0,
-                ItemsRecompensa = new List<int>(),
+                ItemsRecompensa = new List<string> { "8:1550" }, // Ejemplo: 1550 antorchas
                 ComandosAlAscender = new List<string>()
             },
             new RangoInfo { 
                 Nombre = "Hermano de Batalla", Grupo = "hermano_batalla", Costo = 20000,
-                ItemsRecompensa = new List<int> { 29, 109 }, // Ej: Cristal de Vida y Estrella de Maná
+                ItemsRecompensa = new List<string> { "29:1", "109:1" }, // Cristal de Vida y Estrella de Maná
                 ComandosAlAscender = new List<string>()
             },
             new RangoInfo { 
                 Nombre = "Sargento", Grupo = "sargento", Costo = 100000,
-                ItemsRecompensa = new List<int>(),
+                ItemsRecompensa = new List<string>(),
                 ComandosAlAscender = new List<string>()
             },
             new RangoInfo { 
                 Nombre = "Sargento Veterano", Grupo = "sargento_veterano", Costo = 250000,
-                ItemsRecompensa = new List<int>(),
+                ItemsRecompensa = new List<string>(),
                 ComandosAlAscender = new List<string>()
             },
             new RangoInfo { 
                 Nombre = "Teniente", Grupo = "teniente", Costo = 500000,
-                ItemsRecompensa = new List<int>(),
+                ItemsRecompensa = new List<string>(),
                 ComandosAlAscender = new List<string>()
             },
             new RangoInfo { 
                 Nombre = "Capitán", Grupo = "capitan", Costo = 1000000,
-                ItemsRecompensa = new List<int>(),
+                ItemsRecompensa = new List<string>(),
                 ComandosAlAscender = new List<string>()
             },
             new RangoInfo { 
                 Nombre = "Guardia de Honor", Grupo = "guardia_honor", Costo = 2500000,
-                ItemsRecompensa = new List<int>(),
+                ItemsRecompensa = new List<string>(),
                 ComandosAlAscender = new List<string>()
             },
             new RangoInfo { 
                 Nombre = "Señor del Capítulo", Grupo = "senor_capitulo", Costo = 5000000,
-                ItemsRecompensa = new List<int> { 4956 }, // Ej: Zenith
+                ItemsRecompensa = new List<string> { "4956:1" }, // Zenith
                 ComandosAlAscender = new List<string>()
             }
         };
@@ -73,7 +73,7 @@ namespace AstartesRPG
         public override string Name => "AstartesRPG";
         public override string Author => "Servidor";
         public override string Description => "Sistema de 8 rangos Adeptus Astartes con recompensas";
-        public override Version Version => new Version(1, 2, 0);
+        public override Version Version => new Version(1, 3, 0);
 
         private Dictionary<string, int> PuntosJugador = new Dictionary<string, int>();
         private ConfigAstartes Config = new ConfigAstartes();
@@ -218,12 +218,24 @@ namespace AstartesRPG
         {
             if (rango.ItemsRecompensa != null)
             {
-                foreach (int itemId in rango.ItemsRecompensa)
+                foreach (string entry in rango.ItemsRecompensa)
                 {
-                    Item item = TShock.Utils.GetItemById(itemId);
-                    if (item != null)
+                    if (string.IsNullOrWhiteSpace(entry)) continue;
+
+                    string[] partes = entry.Split(':');
+                    if (int.TryParse(partes[0], out int itemId))
                     {
-                        jugador.GiveItem(item.type, 1);
+                        int cantidad = 1;
+                        if (partes.Length > 1 && int.TryParse(partes[1], out int cantParsed))
+                        {
+                            cantidad = Math.Max(1, cantParsed);
+                        }
+
+                        Item item = TShock.Utils.GetItemById(itemId);
+                        if (item != null)
+                        {
+                            jugador.GiveItem(item.type, cantidad);
+                        }
                     }
                 }
             }
@@ -234,23 +246,21 @@ namespace AstartesRPG
                 {
                     string comandoFinal = cmd.Replace("{jugador}", $"\"{jugador.Name}\"");
                     Commands.HandleCommand(TSPlayer.Server, comandoFinal);
-                }
-            }
-        }
-
-        private void CargarConfig()
-        {
-            if (!File.Exists(RutaConfig))
-            {
-                string jsonNuevo = JsonSerializer.Serialize(Config, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(RutaConfig, jsonNuevo);
-                return;
-            }
-
-            string json = File.ReadAllText(RutaConfig);
-            Config = JsonSerializer.Deserialize<ConfigAstartes>(json) ?? new ConfigAstartes();
-        }
-        private void CargarDatos()
+}
+}
+}
+private void CargarConfig()
+{
+if (!File.Exists(RutaConfig))
+{
+string jsonNuevo = JsonSerializer.Serialize(Config, new JsonSerializerOptions { WriteIndented = true });
+File.WriteAllText(RutaConfig, jsonNuevo);
+return;
+}
+string json = File.ReadAllText(RutaConfig);
+Config = JsonSerializer.Deserialize(json) ?? new ConfigAstartes();
+}
+private void CargarDatos()
 {
 if (File.Exists(RutaGuardado))
 {
@@ -262,6 +272,5 @@ private void GuardarDatos()
 {
 string json = JsonSerializer.Serialize(PuntosJugador, new JsonSerializerOptions { WriteIndented = true });
 File.WriteAllText(RutaGuardado, json);
-}
 }
 }
