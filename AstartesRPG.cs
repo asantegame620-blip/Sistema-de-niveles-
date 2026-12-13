@@ -258,7 +258,35 @@ File.WriteAllText(RutaConfig, jsonNuevo);
 return;
 }
 string json = File.ReadAllText(RutaConfig);
-Config = JsonSerializer.Deserialize(json) ?? new ConfigAstartes();
+Config = JsonSerializer.Deserialize        private void CargarConfig()
+        {
+            if (!File.Exists(RutaConfig))
+            {
+                string jsonNuevo = JsonSerializer.Serialize(Config, new JsonSerializerOptions { WriteIndented = true });
+                File.WriteAllText(RutaConfig, jsonNuevo);
+                return;
+            }
+            string json = File.ReadAllText(RutaConfig);
+            Config = JsonSerializer.Deserialize<ConfigAstartes>(json) ?? new ConfigAstartes();
+        }
+
+        private void CargarDatos()
+        {
+            if (File.Exists(RutaGuardado))
+            {
+                string json = File.ReadAllText(RutaGuardado);
+                PuntosJugador = JsonSerializer.Deserialize<Dictionary<string, int>>(json) ?? new Dictionary<string, int>();
+            }
+        }
+
+        private void GuardarDatos()
+        {
+            string json = JsonSerializer.Serialize(PuntosJugador, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(RutaGuardado, json);
+        }
+    }
+}
+(json) ?? new ConfigAstartes();
 }
 private void CargarDatos()
 {
