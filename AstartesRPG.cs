@@ -274,3 +274,4 @@ string json = JsonSerializer.Serialize(PuntosJugador, new JsonSerializerOptions 
 File.WriteAllText(RutaGuardado, json);
 }
 }
+}
