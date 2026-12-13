@@ -26,12 +26,12 @@ namespace AstartesRPG
         {
             new RangoInfo { 
                 Nombre = "Neófito", Grupo = "neofito", Costo = 0,
-                ItemsRecompensa = new List<string> { "8:1550" }, // Ejemplo: 1550 antorchas
+                ItemsRecompensa = new List<string> { "8:1550" },
                 ComandosAlAscender = new List<string>()
             },
             new RangoInfo { 
                 Nombre = "Hermano de Batalla", Grupo = "hermano_batalla", Costo = 20000,
-                ItemsRecompensa = new List<string> { "29:1", "109:1" }, // Cristal de Vida y Estrella de Maná
+                ItemsRecompensa = new List<string> { "29:1", "109:1" },
                 ComandosAlAscender = new List<string>()
             },
             new RangoInfo { 
@@ -61,7 +61,7 @@ namespace AstartesRPG
             },
             new RangoInfo { 
                 Nombre = "Señor del Capítulo", Grupo = "senor_capitulo", Costo = 5000000,
-                ItemsRecompensa = new List<string> { "4956:1" }, // Zenith
+                ItemsRecompensa = new List<string> { "4956:1" },
                 ComandosAlAscender = new List<string>()
             }
         };
@@ -246,7 +246,7 @@ namespace AstartesRPG
                 {
                     string comandoFinal = cmd.Replace("{jugador}", $"\"{jugador.Name}\"");
                     Commands.HandleCommand(TSPlayer.Server, comandoFinal);
-}
+                    }
 }
 }
 private void CargarConfig()
